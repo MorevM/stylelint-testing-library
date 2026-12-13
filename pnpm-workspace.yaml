@@ -6,3 +6,9 @@ allowBuilds:
   esbuild: true
   lefthook: true
   unrs-resolver: true
+
+packageExtensions:
+  # Keep the release-it preset loader from resolving commitlint's v5 preset.
+  conventional-changelog-preset-loader@6.0.1:
+    dependencies:
+      conventional-changelog-conventionalcommits: ^10.4.1
