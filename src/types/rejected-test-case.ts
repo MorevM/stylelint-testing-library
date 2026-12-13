@@ -1,5 +1,33 @@
-import type { PartialOptional } from '@morev/utils';
+import type { MergeExclusive, PartialOptional } from '@morev/utils';
 import type { TestCase, Warning } from '#types';
+
+/**
+ * Expected output of all configured fixers, including those from `extraRules`.
+ */
+type FixedOutput = {
+	/**
+	 * Warnings in report order, with positions in the fixed stylesheet.
+	 * Omit to skip explicit expectations or pass `[]` to require none.
+	 */
+	warnings?: Warning[];
+} & MergeExclusive<{
+	/**
+	 * Exact output, including an empty string.
+	 */
+	code: string;
+
+	/**
+	 * Whether a second autofix must leave the first output unchanged.
+	 *
+	 * @default false
+	 */
+	checkIdempotence?: boolean;
+}, {
+	/**
+	 * Require autofix to preserve the input passed to Stylelint.
+	 */
+	unchanged: true;
+}>;
 
 /**
  * A test case that should be rejected by `stylelint`.
@@ -9,9 +37,9 @@ import type { TestCase, Warning } from '#types';
  */
 export type RejectedTestCase = TestCase & PartialOptional<Warning, 'message'> & {
 	/**
-	 * Expected fixed code of the test case.
+	 * A string is shorthand for `{ code }`. Omit to skip autofix checks.
 	 */
-	fixed?: string;
+	fixed?: string | FixedOutput | undefined;
 
 	/**
 	 * Warning objects containing expected `message`, `line` and `column` etc.

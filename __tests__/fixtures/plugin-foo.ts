@@ -27,6 +27,7 @@ const ruleFunction: Rule = (primary, secondaryOptions, context) => {
 				filename: [isString],
 				prependNewline: [isBoolean],
 				brokenFixer: [isBoolean],
+				stripPrefix: [isString],
 				withoutFixer: [isString],
 				preserveSelectors: [isString],
 			},
@@ -80,6 +81,11 @@ const ruleFunction: Rule = (primary, secondaryOptions, context) => {
 			const fix = (() => {
 				if (secondaryOptions?.withoutFixer === selector) return undefined;
 				if (secondaryOptions?.brokenFixer) return () => {};
+
+				// Repeated prefixes expose a fixer that needs multiple passes.
+				if (secondaryOptions?.stripPrefix) {
+					return () => (rule.selector = selector.replace(secondaryOptions.stripPrefix, ''));
+				}
 
 				return () => (rule.selector = primary);
 			})();

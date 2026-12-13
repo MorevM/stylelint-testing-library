@@ -89,6 +89,14 @@ You can redefine this global setting for a particular rule, group of tests, or t
 
 ---
 
+### `checkIdempotence`
+
+<!-- @include: @/_parts/properties/check-idempotence.md -->
+
+A rule, group, or individual case can override this setting.
+
+---
+
 ### `referenceFiles`
 
 Set [Stylelint's reference files](https://stylelint.io/user-guide/configure/#referencefiles)

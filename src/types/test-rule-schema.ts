@@ -50,6 +50,13 @@ export type TestRuleSchema = {
 	computeEditInfo?: boolean;
 
 	/**
+	 * Whether to verify that autofix produces a stable result in one pass.
+	 *
+	 * @default false
+	 */
+	checkIdempotence?: boolean;
+
+	/**
 	 * Maps to Stylelint's `codeFilename` option.
 	 *
 	 * @see https://stylelint.io/user-guide/usage/options#codefilename

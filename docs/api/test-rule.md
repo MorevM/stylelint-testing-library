@@ -207,6 +207,19 @@ but takes precedence over them if specified. It can be overridden for a particul
 
 ---
 
+### `checkIdempotence`
+
+Override the [rule's setting](/api/create-test-rule#checkidempotence) for this group.
+An individual case can override this setting with `fixed.checkIdempotence`.
+
+::: details Show original description
+
+<!-- @include: @/_parts/properties/check-idempotence.md -->
+
+:::
+
+---
+
 ### `referenceFiles`
 
 Override the [rule's reference files](/api/create-test-rule#referencefiles) for this group.
@@ -419,7 +432,7 @@ but takes precedence over all other levels if specified.
 
 #### `autoStripIndent`
 
-The same option as described in [`autoStripIndent`](#autostripindent) above
+The same option as described in [`autoStripIndent`] above
 but takes precedence over it if specified, allowing to overwrite the default for a particular test case.
 
 :::: details Show original description
@@ -542,19 +555,17 @@ List the expected messages in the order Stylelint reports them. A string matches
 and a regular expression matches a pattern within it. Omitting the field expects zero configuration warnings.
 
 Set `warnings: []` when the rule produces only configuration warnings.
-Use `fixed: code` to check that autofix leaves the input unchanged.
+Use `fixed: { unchanged: true }` to check that autofix leaves the input unchanged.
 
 ```ts
-const code = '.foo {}';
-
 testRule({
   config: ['.replacement', { preserveSelectors: ['.foo'] }],
   reject: [
     {
-      code,
+      code: '.foo {}',
       invalidOptionWarnings: [/Cannot replace preserved selector/],
       warnings: [],
-      fixed: code,
+      fixed: { unchanged: true },
     },
   ],
 });
@@ -584,7 +595,7 @@ testRule({
 #### `fix`
 
 Provide `{ range, text }` to check an editor edit, or `null` to check that the warning has no edit.
-Either expectation enables [`computeEditInfo`] for the initial lint of this case.
+Either expectation enables [`computeEditInfo`] for the lint that checks that warning.
 Omit `fix` to skip the edit assertion for that warning.
 
 ```ts{9-12}
@@ -609,26 +620,53 @@ testRule({
 
 #### `fixed`
 
-If the rule contains a fixer, you can test its operation using the `fixed` property.
-The library runs Stylelint with autofix enabled, compares the resulting code,
-then lints the fixed code again to verify any remaining warnings.
+Use `fixed` to check the combined output of all configured rules, including [`extraRules`](#extrarules).
+Omit it or pass `undefined` to skip autofix checks.
 
-```ts{11}
-// Let's pretend we are testing a rule that
-// disallows the use of UPPERCASE and has a fixer
+| Expectation                            | Required output                                     |
+| -------------------------------------- | --------------------------------------------------- |
+| `fixed: '…'` or `fixed: { code: '…' }` | The exact string. Use `''` for an empty stylesheet. |
+| `fixed: { unchanged: true }`           | The input passed to Stylelint.                      |
 
+Choose exactly one of `code` and `unchanged: true` in the object form.
+[`autoStripIndent`] applies to the input and both forms of expected code.
+
+```ts
 testRule({
-  description: '"ignore" option as array of strings',
-  config: true,
-  reject: [
-    {
-      code: '.THE-SELECTOR {}',
-      message: 'Unexpected uppercase selector',
-      fixed: '.the-selector {}',
+  ruleName: 'color-hex-length',
+  config: 'long',
+  extraRules: { 'block-no-empty': [true, { message: 'Empty block' }] },
+  reject: [{
+    code: 'a { color: #fff } b {}',
+    warnings: [
+      { message: 'Empty block (block-no-empty)', column: 21 },
+      { message: 'Expected "#fff" to be "#ffffff" (color-hex-length)' },
+    ],
+    fixed: {
+      code: 'a { color: #ffffff } b {}',
+      warnings: [{ message: 'Empty block (block-no-empty)', column: 24 }],
     },
-  ],
+  }],
 });
 ```
+
+Both object forms accept `fixed.warnings`. Use `[]` to require no remaining warnings,
+or list them in report order using the [`warnings`](#warnings) format.
+[`warningsFrom`](#warningsfrom) filters both lists. Positions in `fixed.warnings` refer to the fixed CSS.
+Each warning's [`fix`](#fix) checks its own editor edit.
+
+`testRule` always lints the output with autofix disabled and checks that the fixer reported
+the problems that remain. Omitting `fixed.warnings` skips only the explicit expectations.
+
+::: info Checking idempotence
+The second autofix is disabled by default.
+Use `fixed: { code: '…', checkIdempotence: true }` to check that autofix produces a stable result in one pass.
+If the second pass changes the CSS again, the test fails and shows both outputs.
+
+The case setting overrides the [group setting](#checkidempotence).
+Set it to `false` to skip only the second autofix and keep checking the remaining warnings.
+Unchanged output always skips the second autofix, so `unchanged: true` has no `checkIdempotence` option.
+:::
 
 ### Additional features
 
@@ -655,5 +693,6 @@ testRule({ // [!code focus]
 
 ```
 
+[`autoStripIndent`]: #autostripindent
 [`computeEditInfo`]: #computeeditinfo
 [`createTestUtils > Options > autoStripIndent`]: /api/create-test-utils#autostripindent

@@ -89,6 +89,19 @@ but takes precedence over it if specified. It can be overridden for a particular
 
 ---
 
+### `checkIdempotence`
+
+Override the [project setting](/api/create-test-utils#checkidempotence) for this rule.
+Individual groups and test cases can override the rule setting.
+
+:::: details Show original description
+
+<!-- @include: @/_parts/properties/check-idempotence.md -->
+
+::::
+
+---
+
 ### `referenceFiles`
 
 Set the external stylesheets for tests created by this factory.
