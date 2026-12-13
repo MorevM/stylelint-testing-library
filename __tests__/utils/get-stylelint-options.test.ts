@@ -205,7 +205,7 @@ describe('utils', () => {
 				});
 
 				const wrappedPlugin = expectRulePlugin(getFirstPlugin(options));
-				const context = { fix: true };
+				const context = { configurationComment: 'custom-stylelint' };
 
 				expect(wrappedPlugin).not.toBe(plugin);
 				expect(wrappedPlugin.rule).not.toBe(rule);
@@ -216,7 +216,7 @@ describe('utils', () => {
 				wrappedPlugin.rule(true, undefined, context);
 
 				expect(getCapturedContext()).toMatchObject({
-					fix: true,
+					configurationComment: 'custom-stylelint',
 					newline: '\n',
 				});
 				expect(getCapturedContext()).not.toBe(context);

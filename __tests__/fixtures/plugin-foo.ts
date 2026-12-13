@@ -11,9 +11,9 @@ const {
 const ruleName = 'plugin/foo';
 
 const messages = ruleMessages(ruleName, {
-	rejected: (selector) => `No \`${selector.toString()}\` selector`,
-	expectFilename: (expected, actual) => `Expect \`${actual.toString()}\` to be \`${expected.toString()}\``,
-	expectNewline: (selector) => `Expect to start with a newline in the \`${selector.toString()}\` selector`,
+	rejected: (selector: string) => `No \`${selector}\` selector`,
+	expectFilename: (expected: string, actual: string) => `Expect \`${actual}\` to be \`${expected}\``,
+	expectNewline: (selector: string) => `Expect to start with a newline in the \`${selector}\` selector`,
 });
 
 const ruleFunction: Rule = (primary, secondaryOptions, context) => {
@@ -35,6 +35,12 @@ const ruleFunction: Rule = (primary, secondaryOptions, context) => {
 		});
 
 		if (!areOptionsValid) return;
+
+		// Stylelint can run several passes within a single lint() call.
+		// These faulty fixers must leave the problem hidden until the next call.
+		if ((secondaryOptions?.brokenFixer || secondaryOptions?.stripPrefix) && result.stylelint.fixersData[ruleName]) {
+			return;
+		}
 
 		const expectedFilename = secondaryOptions?.filename;
 		const actualFilename = basename(root.source?.input.file ?? '');
@@ -75,9 +81,6 @@ const ruleFunction: Rule = (primary, secondaryOptions, context) => {
 				return;
 			}
 
-			// `brokenFixer` hands Stylelint a fixer that repairs nothing.
-			// Stylelint discards whatever a fixer returns and counts it as applied,
-			// so it silences its own problem while leaving the code exactly as it was.
 			const fix = (() => {
 				if (secondaryOptions?.withoutFixer === selector) return undefined;
 				if (secondaryOptions?.brokenFixer) return () => {};
