@@ -1,6 +1,6 @@
 module.exports = {
 	extends: [
-		'@morev/stylelint-config/scss',
+		'@morev/stylelint-config/css',
 	],
 	rules: {},
 };

@@ -1,6 +1,6 @@
 .VPHero .name,
 .VPHero .tagline {
-	max-width: 100% !important;
+	max-inline-size: 100% !important;
 }
 
 .dark .highlight-spaces-inside {
