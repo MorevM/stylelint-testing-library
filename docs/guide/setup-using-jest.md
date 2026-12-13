@@ -26,15 +26,15 @@ First, install `jest` itself and some additional packages that you will need to 
 ::: code-group
 
 ```sh [npm]
-npm add -D jest@29 jest-expect-message
+npm add -D jest@30 jest-expect-message
 ```
 
 ```sh [yarn]
-yarn add -D jest@29 jest-expect-message
+yarn add -D jest@30 jest-expect-message
 ```
 
 ```sh [pnpm]
-pnpm add -D jest@29 jest-expect-message
+pnpm add -D jest@30 jest-expect-message
 ```
 
 :::
@@ -44,15 +44,15 @@ If you are using TypeScript, install the modules required by `jest` to work with
 ::: code-group
 
 ```sh [npm]
-npm add -D ts-jest@29 ts-node @types/jest@29
+npm add -D ts-jest@29 ts-node @types/jest@30
 ```
 
 ```sh [yarn]
-yarn add -D ts-jest@29 ts-node @types/jest@29
+yarn add -D ts-jest@29 ts-node @types/jest@30
 ```
 
 ```sh [pnpm]
-pnpm add -D ts-jest@29 ts-node @types/jest@29
+pnpm add -D ts-jest@29 ts-node @types/jest@30
 ```
 
 :::
@@ -81,7 +81,7 @@ export default {
 
 :::
 
-The ESM preset is required for Jest to load Stylelint 17 and the ESM entry of this library.
+The ESM preset lets Jest load Stylelint and the ESM entry of this library.
 
 ---
 
