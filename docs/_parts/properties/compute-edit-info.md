@@ -1,7 +1,7 @@
 <!-- #region description -->
 
 Maps to Stylelint's [`computeEditInfo`](https://stylelint.io/user-guide/options/#computeeditinfo) option.
-An explicit `fix` expectation enables this option for the initial lint of that test case.
+An explicit `fix` expectation enables this option for the lint that checks that warning.
 
 <!-- #endregion description -->
 
