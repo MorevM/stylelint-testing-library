@@ -12,3 +12,11 @@ packageExtensions:
   conventional-changelog-preset-loader@6.0.1:
     dependencies:
       conventional-changelog-conventionalcommits: ^10.4.1
+
+# Stylelint 18 moved the single-line declaration limit to @stylistic.
+# Remove the override and patch when upgrading @morev/stylelint-config to v10.
+overrides:
+  '@morev/stylelint-config@9.0.2>@stylistic/stylelint-plugin': ^6.0.2
+
+patchedDependencies:
+  '@morev/stylelint-config@9.0.2': patches/@morev__stylelint-config@9.0.2.patch

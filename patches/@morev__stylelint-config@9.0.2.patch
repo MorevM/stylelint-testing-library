@@ -1,0 +1,6 @@
+diff --git a/dist/configurations/css.js b/dist/configurations/css.js
+--- a/dist/configurations/css.js
++++ b/dist/configurations/css.js
+@@ -303 +303 @@
+-	"declaration-block-single-line-max-declarations": 3,
++	"@stylistic/declaration-block-single-line-max-declarations": 3,
