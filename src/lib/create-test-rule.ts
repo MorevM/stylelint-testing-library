@@ -54,6 +54,10 @@ const getFixedExpectation = ({ fixed, code, autoStripIndent }: RejectedTestCase)
 		}
 
 		if (output.unchanged === true && !('code' in output)) {
+			if ('checkIdempotence' in output) {
+				throw new TypeError('Use `checkIdempotence` only with `fixed.code`.');
+			}
+
 			return { code, warnings: output.warnings };
 		}
 	}
@@ -69,6 +73,7 @@ const testRule = (schema: InternalTestRuleSchema) => {
 		testUtilsSchema: {
 			testGroupWithoutDescriptionAppearance,
 		},
+		testUtilsSchema,
 		factorySchema,
 		testRuleSchema,
 		groupIndex,
@@ -104,6 +109,10 @@ const testRule = (schema: InternalTestRuleSchema) => {
 	})();
 
 	const actualRuleName = testRuleSchema.ruleName ?? factorySchema.ruleName;
+	const shouldCheckIdempotence = testRuleSchema.checkIdempotence
+		?? factorySchema.checkIdempotence
+		?? testUtilsSchema.checkIdempotence
+		?? false;
 
 	const selectWarnings = (warnings: LintResult['warnings']) => {
 		if (!warningsFrom) return warnings;
@@ -250,6 +259,10 @@ const testRule = (schema: InternalTestRuleSchema) => {
 				});
 
 				const hasChanged = fixedCode !== testCase.code;
+				if (hasChanged && (fixed.checkIdempotence ?? shouldCheckIdempotence)) {
+					const { outputCss } = await lintWithOptions(fixedOptions);
+					universal.assert.equal(outputCss, fixedCode, 'Autofix is not idempotent. A second pass changed the code.');
+				}
 
 				// Fix-mode positions refer to the input. Earlier fixes can move a remaining warning.
 				// Check positions and editor edits against `fixed.warnings` in the output instead.

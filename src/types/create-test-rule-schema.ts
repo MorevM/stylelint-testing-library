@@ -42,6 +42,13 @@ export type CreateTestRuleSchema = {
 	computeEditInfo?: boolean;
 
 	/**
+	 * Whether to verify that autofix produces a stable result in one pass.
+	 *
+	 * @default false
+	 */
+	checkIdempotence?: boolean;
+
+	/**
 	 * Replaces the project reference files for this rule.
 	 */
 	referenceFiles?: CreateTestUtilsSchema['referenceFiles'];

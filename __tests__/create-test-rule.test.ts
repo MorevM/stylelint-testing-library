@@ -70,11 +70,17 @@ const runPartialFix = (warnings: Warning[]) => {
 		reject: [{
 			code: '#a {} #b {}',
 			warnings: [{ message: messages.rejected('#a') }, { message: messages.rejected('#b') }],
-			fixed: { code: '.long {} #b {}', warnings },
+			fixed: { code: '.long {} #b {}', warnings, checkIdempotence: false },
 		}],
 	});
 
 	return runFirstCase();
+};
+
+const countAutofixPasses = async (runFirstCase: () => Promise<void>) => {
+	const lintSpy = vi.spyOn(stylelint, 'lint');
+	await runFirstCase();
+	return lintSpy.mock.calls.filter(([options]) => options.fix).length;
 };
 
 describe('create-test-rule', () => {
@@ -145,7 +151,7 @@ describe('create-test-rule', () => {
 			reject: [{ code: '' }],
 		});
 
-		expect(describeMock).toHaveBeenCalledWith('plugin/foo: line 143 in the source file', expect.any(Function));
+		expect(describeMock).toHaveBeenCalledWith('plugin/foo: line 149 in the source file', expect.any(Function));
 	});
 
 	it('Rejects an empty `warningsFrom` when defining a group', () => {
@@ -236,6 +242,13 @@ describe('create-test-rule', () => {
 			await expect(runWithFixed({ code: '', unchanged: true })).rejects.toThrow('Specify exactly one');
 		});
 
+		it('Rejects `checkIdempotence` on an unchanged expectation', async () => {
+			// @ts-expect-error -- Only explicit output code supports a second autofix.
+			await expect(runWithFixed({ unchanged: true, checkIdempotence: false })).rejects.toThrow(
+				'Use `checkIdempotence` only with `fixed.code`',
+			);
+		});
+
 		it('Checks an empty `fixed` string', async () => {
 			await expect(runWithFixed('')).rejects.toThrow('Fixed code does not match `fixed`');
 		});
@@ -257,6 +270,7 @@ describe('create-test-rule', () => {
 
 		testRule({
 			config: ['long', { disableFix: true }],
+			checkIdempotence: true,
 			reject: [{
 				code: `
 					a {
@@ -318,7 +332,7 @@ describe('create-test-rule', () => {
 		await expect(runFirstCase()).resolves.not.toThrow();
 	});
 
-	describe('Remaining warnings', () => {
+	describe('Remaining warnings with idempotence disabled', () => {
 		it('Fails when a warning remains despite `fixed.warnings: []`', async () => {
 			await expect(runPartialFix([])).rejects.toThrow('Warnings count does not match in "fixed.warnings"');
 		});
@@ -327,6 +341,102 @@ describe('create-test-rule', () => {
 			await expect(runPartialFix([
 				{ message: messages.rejected('#b'), column: 7 },
 			])).rejects.toThrow('does not match in "fixed.warnings"');
+		});
+	});
+
+	describe('Autofix idempotence', () => {
+		const config = ['name', { stripPrefix: 'old-' }];
+		const code = 'old-old-name {}';
+		const firstOutput = 'old-name {}';
+		const message = messages.rejected('old-old-name');
+
+		it('Shows both outputs when a second autofix changes the string `fixed` result', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule({ ruleName, plugins: [plugin] });
+
+			testRule({ config, checkIdempotence: true, reject: [{ code, message, fixed: firstOutput }] });
+
+			await expect(runFirstCase()).rejects.toMatchObject({
+				message: expect.stringContaining('Autofix is not idempotent'),
+				expected: firstOutput,
+				actual: 'name {}',
+			});
+		});
+
+		it('Lets the case enable idempotence checks disabled for the group', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule({ ruleName, plugins: [plugin] });
+
+			testRule({
+				config,
+				checkIdempotence: false,
+				reject: [{ code, message, fixed: { code: firstOutput, checkIdempotence: true } }],
+			});
+
+			await expect(runFirstCase()).rejects.toThrow('Autofix is not idempotent');
+		});
+
+		it('Still detects suppressed warnings when a case opts out of the second autofix', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule({ ruleName, plugins: [plugin] });
+
+			testRule({
+				config,
+				checkIdempotence: true,
+				reject: [{ code, message, fixed: { code: firstOutput, checkIdempotence: false } }],
+			});
+
+			await expect(runFirstCase()).rejects.toThrow('Warnings after autofix differ');
+		});
+	});
+
+	describe('Idempotence settings', () => {
+		const rule = { ruleName, plugins: [plugin] };
+		const testCase = { code: '#a {}', message: messages.rejected('#a'), fixed: '.a {}' };
+
+		it('Runs autofix once by default with a string `fixed`', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule(rule);
+
+			testRule({ config: ['.a'], reject: [testCase] });
+
+			await expect(countAutofixPasses(runFirstCase)).resolves.toBe(1);
+		});
+
+		it('Runs autofix once by default with `fixed.code`', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule(rule);
+
+			testRule({ config: ['.a'], reject: [{ ...testCase, fixed: { code: testCase.fixed } }] });
+
+			await expect(countAutofixPasses(runFirstCase)).resolves.toBe(1);
+		});
+
+		it('Inherits `checkIdempotence` from `createTestUtils`', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables({ checkIdempotence: true });
+			const testRule = createTestRule(rule);
+
+			testRule({ config: ['.a'], reject: [testCase] });
+
+			await expect(countAutofixPasses(runFirstCase)).resolves.toBe(2);
+		});
+
+		it('Lets the rule enable idempotence checks disabled for the project', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables({ checkIdempotence: false });
+			const testRule = createTestRule({ ...rule, checkIdempotence: true });
+
+			testRule({ config: ['.a'], reject: [testCase] });
+
+			await expect(countAutofixPasses(runFirstCase)).resolves.toBe(2);
+		});
+
+		it('Lets the group disable idempotence checks enabled for the rule', async () => {
+			const { createTestRule, runFirstCase } = createRunnableTestingVariables();
+			const testRule = createTestRule({ ...rule, checkIdempotence: true });
+
+			testRule({ config: ['.a'], checkIdempotence: false, reject: [testCase] });
+
+			await expect(countAutofixPasses(runFirstCase)).resolves.toBe(1);
 		});
 	});
 
@@ -370,6 +480,7 @@ describe('create-test-rule', () => {
 
 		testRule({
 			config: 'long',
+			checkIdempotence: true,
 			reject: [
 				{
 					code: 'a { color: #fff }',
@@ -391,6 +502,11 @@ describe('create-test-rule', () => {
 		expect(lintSpy).toHaveBeenNthCalledWith(1, expect.objectContaining({ computeEditInfo: true }));
 		expect(lintSpy).toHaveBeenNthCalledWith(2, expect.objectContaining({ computeEditInfo: false, fix: true }));
 		expect(lintSpy).toHaveBeenNthCalledWith(3, expect.objectContaining({ computeEditInfo: false, fix: false }));
+		expect(lintSpy).toHaveBeenNthCalledWith(4, expect.objectContaining({
+			code: 'a { color: #ffffff }',
+			computeEditInfo: false,
+			fix: true,
+		}));
 	});
 
 	it('Fails when warning fix information does not match', async () => {

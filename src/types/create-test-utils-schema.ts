@@ -45,6 +45,13 @@ export type CreateTestUtilsSchema = {
 	computeEditInfo?: boolean;
 
 	/**
+	 * Whether to verify that autofix produces a stable result in one pass.
+	 *
+	 * @default false
+	 */
+	checkIdempotence?: boolean;
+
+	/**
 	 * External stylesheets that supply definitions for rule tests.
 	 * Available since Stylelint 17.9 and stable since Stylelint 18.
 	 */

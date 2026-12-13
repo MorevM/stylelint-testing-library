@@ -15,6 +15,13 @@ type FixedOutput = {
 	 * Exact output, including an empty string.
 	 */
 	code: string;
+
+	/**
+	 * Whether a second autofix must leave the first output unchanged.
+	 *
+	 * @default false
+	 */
+	checkIdempotence?: boolean;
 }, {
 	/**
 	 * Require autofix to preserve the input passed to Stylelint.
