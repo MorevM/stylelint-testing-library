@@ -1,3 +1,26 @@
+# Changelog
+
+## [1.3.0](https://github.com/MorevM/stylelint-testing-library/compare/v1.2.0...v1.3.0) (2026-12-13)
+
+### Testing autofixes
+
+- **Check that the CSS stays unchanged.** \
+  Use `fixed: { unchanged: true }` when a rule should report a problem
+  but leave the fix to the author. This runs autofix and compares the output with the input.
+  Omitting `fixed` skips autofix entirely.
+
+- **Check which warnings remain.** \
+  Use `fixed.warnings` to check messages and positions in the fixed CSS.
+  Tests no longer fail just because a fix moves a warning to a different line or column.
+  Use `fixed: { code: expectedCSS, warnings: [] }` when you expect no warnings.
+
+- **Catch fixes that need a second pass.** \
+  Set `checkIdempotence: true` in `createTestUtils` to enable this
+  check across your suite. Whenever autofix changes the CSS, the test runs it again.
+  If the two outputs differ, the test fails and shows both. This check is off by default.
+
+Existing tests using `fixed: '…'` need no changes. The library is now tested with Stylelint 16, 17, and 18.
+
 ## [1.2.0](https://github.com/MorevM/stylelint-testing-library/compare/v1.1.1...v1.2.0) (2026-11-18)
 
 ### Testing warnings and fixes
@@ -136,7 +159,7 @@ The setup guides and examples for Jest, Vitest, and Node’s test runner have al
 * Fix package name in the installation instructions ([1e26ce7](https://github.com/MorevM/stylelint-testing-library/commit/1e26ce7fe38614bdc3f31970c3c6181c7b181b75))
 * Fix the code syntax in the docs ([7c2b0dc](https://github.com/MorevM/stylelint-testing-library/commit/7c2b0dc763d027d3ddd8b722c702879d36f1bd26))
 
-# Changelog
+
 
 ## 1.0.0 (2025-02-16)
 
