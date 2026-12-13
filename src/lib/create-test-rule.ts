@@ -1,8 +1,8 @@
 import { inspect } from 'node:util';
-import { capitalize, isEmpty, isNull, isString, isUndefined, stripIndent } from '@morev/utils';
+import { capitalize, isEmpty, isNull, isPlainObject, isString, isUndefined, omit, stripIndent } from '@morev/utils';
 import { applyModifiers, fetchErrorLine, getStylelintOptions, lintWithOptions, omitUndefinedValues } from '#utils';
 import type { LintResult } from 'stylelint';
-import type { AcceptedTestCase, RejectedTestCase, TestRule, TestRuleSchema } from '#types';
+import type { AcceptedTestCase, RejectedTestCase, TestRule, TestRuleSchema, Warning } from '#types';
 import type { InternalCreateTestRuleSchema, InternalSetupOptions, InternalTestRuleSchema } from '#types/internal';
 
 const setupTestCases = (options: InternalSetupOptions) => {
@@ -26,18 +26,11 @@ const setupTestCases = (options: InternalSetupOptions) => {
 			const testCase = { ...sourceTestCase };
 			const testFunction = applyModifiers(universal.it, testCase);
 
-			const shouldStripIndent = testCase.autoStripIndent
-				?? testRuleSchema.autoStripIndent
+			testCase.autoStripIndent ??= testRuleSchema.autoStripIndent
 				?? factorySchema.autoStripIndent
 				?? testUtilsSchema.autoStripIndent;
 
-			if (shouldStripIndent) {
-				testCase.code = stripIndent(testCase.code);
-
-				if ('fixed' in testCase && isString(testCase.fixed)) {
-					testCase.fixed = stripIndent(testCase.fixed);
-				}
-			}
+			if (testCase.autoStripIndent) testCase.code = stripIndent(testCase.code);
 
 			const description = (() => {
 				if (testCase.description) return testCase.description;
@@ -50,6 +43,26 @@ const setupTestCases = (options: InternalSetupOptions) => {
 		});
 	});
 };
+
+const getFixedExpectation = ({ fixed, code, autoStripIndent }: RejectedTestCase) => {
+	if (isUndefined(fixed)) return;
+
+	const output = isString(fixed) ? { code: fixed } : fixed;
+	if (isPlainObject(output)) {
+		if (isString(output.code) && !('unchanged' in output)) {
+			return { ...output, code: autoStripIndent ? stripIndent(output.code) : output.code };
+		}
+
+		if (output.unchanged === true && !('code' in output)) {
+			return { code, warnings: output.warnings };
+		}
+	}
+
+	throw new TypeError('Specify exactly one of `code` or `unchanged: true` in `fixed`.');
+};
+
+const hasEditExpectations = (warnings: Array<Partial<Warning>> = []) =>
+	warnings.some((warning) => !isUndefined(warning.fix));
 
 const testRule = (schema: InternalTestRuleSchema) => {
 	const {
@@ -91,9 +104,60 @@ const testRule = (schema: InternalTestRuleSchema) => {
 	})();
 
 	const actualRuleName = testRuleSchema.ruleName ?? factorySchema.ruleName;
+
 	const selectWarnings = (warnings: LintResult['warnings']) => {
 		if (!warningsFrom) return warnings;
 		return warnings.filter(({ rule }) => rule === 'CssSyntaxError' || warningsFrom.includes(rule));
+	};
+
+	const assertWarnings = (
+		actualWarnings: LintResult['warnings'],
+		expectedWarnings: Array<Partial<Warning>>,
+		caseIndex: number,
+		source: 'warnings' | 'fixed.warnings',
+	) => {
+		const location = source === 'fixed.warnings' ? ' in "fixed.warnings"' : '';
+		const hasMissingMessage = expectedWarnings.some((warning) => isUndefined(warning.message));
+		universal.assert.equal(
+			hasMissingMessage,
+			false,
+			stripIndent(`
+				Test case with index "${caseIndex}" does not have a "message" property${location}.
+				Specify a "message" for each expected rule warning, or use "${source}: []" for none.
+			`),
+		);
+
+		if (expectedWarnings.length !== actualWarnings.length) {
+			universal.assert.deepEqual(
+				actualWarnings.length ? actualWarnings : expectedWarnings,
+				[],
+				stripIndent(`
+					Warnings count does not match${location}.
+					Expected ${expectedWarnings.length} warning(s), but got ${actualWarnings.length}.
+					Actual warnings are shown below.
+				`),
+			);
+		}
+
+		expectedWarnings.forEach((warning, index) => {
+			const actual = actualWarnings[index];
+			const message = `Warning with index "${index}" does not match${location}`;
+			universal.assert.toMatchObject(
+				actual,
+				omitUndefinedValues({
+					text: warning.message,
+					line: warning.line,
+					column: warning.column,
+					endLine: warning.endLine,
+					endColumn: warning.endColumn,
+				}),
+				message,
+				{ index },
+			);
+			if (!isUndefined(warning.fix)) {
+				universal.assert.deepEqual(actual.fix ?? null, warning.fix, message);
+			}
+		});
 	};
 
 	universal.describe(`${actualRuleName}: ${nameSuffix}`, () => {
@@ -128,13 +192,12 @@ const testRule = (schema: InternalTestRuleSchema) => {
 			name: 'reject',
 			cases: testRuleSchema.reject,
 			comparisons: (testCase: RejectedTestCase, caseIndex: number) => async () => {
+				const fixed = getFixedExpectation(testCase);
 				const expectedWarnings = testCase.warnings ?? [testCase];
 				const stylelintOptions = getStylelintOptions(testCase, schema);
-				if (expectedWarnings.some((warning) => !isUndefined(warning.fix))) {
-					stylelintOptions.computeEditInfo = true;
-				}
-				const { result } = await lintWithOptions(stylelintOptions);
+				if (hasEditExpectations(expectedWarnings)) stylelintOptions.computeEditInfo = true;
 
+				const { result } = await lintWithOptions(stylelintOptions);
 				universal.assert.ok(result, 'No lint result');
 
 				const { warnings, parseErrors, invalidOptionWarnings } = result;
@@ -159,83 +222,54 @@ const testRule = (schema: InternalTestRuleSchema) => {
 					);
 				});
 
-				const hasCasesWithoutDescription = expectedWarnings.some((warning) => isUndefined(warning.message));
-				universal.assert.equal(
-					hasCasesWithoutDescription,
-					false,
-					stripIndent(`
-						Test case with index "${caseIndex}" does not have a "message" property.
-						Specify a "message" for each expected rule warning, or use "warnings: []" for none.
-					`),
-				);
+				assertWarnings(actualWarnings, expectedWarnings, caseIndex, 'warnings');
 
-				if (expectedWarnings.length !== actualWarnings.length) {
-					universal.assert.deepEqual(
-						actualWarnings.length ? actualWarnings : expectedWarnings,
-						[],
-						stripIndent(`
-							Warnings count does not match.
-							Expected ${expectedWarnings.length} warning(s), but got ${actualWarnings.length}.
-							Actual warnings are shown below.
-						`),
-					);
-				}
+				if (isUndefined(fixed)) return;
 
-				expectedWarnings.forEach((warning, index) => {
-					const actual = actualWarnings[index];
-					const message = `Warning with index "${index}" does not match`;
-					universal.assert.toMatchObject(
-						actual,
-						omitUndefinedValues({
-							text: warning.message,
-							line: warning.line,
-							column: warning.column,
-							endLine: warning.endLine,
-							endColumn: warning.endColumn,
-						}),
-						message,
-						{ index },
-					);
-					if (!isUndefined(warning.fix)) {
-						universal.assert.deepEqual(actual.fix ?? null, warning.fix, message);
-					}
-				});
-
-				if (isUndefined(testCase.fixed)) return;
-
-				const autofixValidationOptions = {
+				const autofixOptions = {
 					...stylelintOptions,
 					computeEditInfo: false,
+					fix: true,
 				};
 
 				const {
 					result: fixedResult,
 					outputCss: fixedCode,
-				} = await lintWithOptions({ ...autofixValidationOptions, fix: true });
+				} = await lintWithOptions(autofixOptions);
 
 				universal.assert.deepEqual(fixedResult.parseErrors, [], 'Parse errors of the fixed code are not empty');
-				universal.assert.equal(fixedCode, testCase.fixed, 'Fixed code does not match `fixed`');
+				universal.assert.equal(fixedCode, fixed.code, 'Fixed code does not match `fixed`');
 
-				// Checks whether only errors other than those fixed are reported.
-				// The relint runs in report mode on purpose: in fix mode Stylelint silences
-				// every problem whose fixer ran, so both sides of the comparison below would
-				// be filtered the same way and a fixer that silences a problem without
-				// repairing it would cancel itself out.
+				// Stylelint silences every problem whose fixer ran, even if it repaired nothing.
+				// Lint the first output without fixing to expose any unresolved problems.
+				const fixedOptions = { ...autofixOptions, code: fixedCode ?? '' };
 				const { result: afterFixResult } = await lintWithOptions({
-					...autofixValidationOptions,
-					code: fixedCode ?? '',
+					...fixedOptions,
+					computeEditInfo: hasEditExpectations(fixed.warnings),
 					fix: false,
 				});
 
+				const hasChanged = fixedCode !== testCase.code;
+
+				// Fix-mode positions refer to the input. Earlier fixes can move a remaining warning.
+				// Check positions and editor edits against `fixed.warnings` in the output instead.
+				const comparableWarnings = (items: LintResult['warnings']) => {
+					if (!hasChanged) return items;
+					return items.map((item) => omit(item, 'line', 'column', 'endLine', 'endColumn', 'fix'));
+				};
+
+				const remainingWarnings = selectWarnings(afterFixResult.warnings);
 				universal.assert.deepEqual(
-					selectWarnings(afterFixResult.warnings),
-					selectWarnings(fixedResult.warnings),
+					comparableWarnings(remainingWarnings),
+					comparableWarnings(selectWarnings(fixedResult.warnings)),
 					stripIndent(`
 						Warnings after autofix differ from warnings reported for the fixed code.
 						A fixer may have suppressed a warning without resolving it.
 						If a violation cannot be fixed, call \`report()\` without a \`fix\` callback.
 					`),
 				);
+
+				if (fixed.warnings) assertWarnings(remainingWarnings, fixed.warnings, caseIndex, 'fixed.warnings');
 			},
 		});
 	});
